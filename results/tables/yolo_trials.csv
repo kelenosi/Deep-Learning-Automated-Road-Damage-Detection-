@@ -1,0 +1,4 @@
+model,weights,size,lr,val_map,seconds
+yolo_base,results\models\yolo_base\weights\best.pt,416,0.001,0.113864004,1492.48565
+yolo_resolution,results\models\yolo_resolution\weights\best.pt,640,0.001,0.126783964,2290.300711
+yolo_lr,results\models\yolo_lr\weights\best.pt,416,0.0003,0.133397926,1414.746281

@@ -1,0 +1,47 @@
+# Dataset
+data/raw/
+data/processed/
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.ckpt
+*.onnx
+**/weights/
+
+# Automatically generated validation runs
+notebooks/runs/
+
+# Intermediate training diagnostics
+results/models/**/train_batch*.jpg
+results/models/**/val_batch*.jpg
+results/models/**/labels.jpg
+
+# Python environments
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Quarto intermediate files
+.quarto/
+*_cache/
+*_files/
+reports/*.tex
+reports/*.aux
+reports/*.log
+reports/*.toc
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Credentials
+.env
+.env.*

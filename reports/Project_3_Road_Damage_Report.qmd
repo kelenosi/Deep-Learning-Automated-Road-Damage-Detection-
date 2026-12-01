@@ -1,0 +1,243 @@
+---
+title: "Automated Road Damage Detection"
+subtitle: "Project 3 | Comparative deep learning study"
+format:
+  pdf:
+    pdf-engine: lualatex
+    documentclass: article
+    geometry: margin=0.5in
+    fontsize: 10pt
+    toc: false
+    number-sections: true
+    colorlinks: true
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    keep-tex: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+
+# Project topic and motivation
+
+This project investigates object detection of road surface damage to support infrastructure maintenance triage. Unlike image classification, object detection identifies both the damage category and its location. The study compares a single-stage YOLOv8n detector with a two-stage Faster R-CNN detector and examines whether input resolution and learning rate improve validation performance.
+
+# Data source and description
+
+The [RDD2022 dataset](https://github.com/sekilab/RoadDamageDetector) provides road images and Pascal VOC XML bounding box annotations. Six geographic subsets are used. The four target categories are D00 (longitudinal crack), D10 (transverse crack), D20 (alligator crack), and D40 (pothole).
+
+The cleaned inventory contains 29,123 images and 42,661 target instances. Image-level metadata includes dimensions, brightness, contrast and RGB summaries; object-level metadata includes class, coordinates and relative box area.
+
+| country         |   images |   objects |
+|:----------------|---------:|----------:|
+| China_MotorBike |     1754 |      3923 |
+| Czech           |     2829 |      1745 |
+| India           |     6650 |      6073 |
+| Japan           |     4926 |      8685 |
+| Norway          |     8161 |     11229 |
+| United_States   |     4803 |     11006 |
+
+# Data cleaning and exploratory analysis
+
+Unreadable images, invalid annotations, exact duplicates and images containing non-target classes were excluded. Images with explicit empty target annotations were retained as negative examples. The conservative exclusion policy avoids ambiguous labels but can introduce selection bias. The audit counts below are entries, not necessarily independent images.
+
+| Reason                             |   Count |
+|:-----------------------------------|--------:|
+| unknown class: D44                 |    3934 |
+| unknown class: D50                 |    1924 |
+| unknown class: D43                 |     656 |
+| unknown class: Repair              |     223 |
+| unknown class: D01                 |     105 |
+| unknown class: D11                 |      15 |
+| duplicate or conflicting duplicate |       2 |
+| unknown class: D0w0                |       1 |
+| invalid box                        |       1 |
+
+## Class and geographic imbalance
+
+Longitudinal cracks(D00) account for 51.7% of target objects and potholes(D40) 12.3%. The geographic distribution varies substantially; India supplies most pothole annotations while Norway and the United States supply most longitudinal cracks. These are dataset characteristics, not estimates of national road damage prevalence. Per-class and country-level evaluation is therefore important.
+
+| country         |   D00 |   D10 |   D20 |   D40 |
+|:----------------|------:|------:|------:|------:|
+| China_MotorBike |  2394 |   934 |   488 |   107 |
+| Czech           |   988 |   399 |   161 |   197 |
+| India           |  1419 |    63 |  1635 |  2956 |
+| Japan           |  1931 |  2019 |  3350 |  1385 |
+| Norway          |  8570 |  1730 |   468 |   461 |
+| United_States   |  6744 |  3293 |   834 |   135 |
+
+![Damage counts by country](../results/figures/class_country.png){width=85%}
+
+## Image characteristics
+
+Image dimensions and aspect ratios vary, motivating standardized resizing with aspect ratio preservation. Brightness and contrast vary by country, supporting color augmentation. RGB summary correlations are descriptive; the models retain all three channels and learn features directly from pixels.
+
+| country         |   brightness |   contrast |   objects |
+|:----------------|-------------:|-----------:|----------:|
+| China_MotorBike |     150.6102 |    20.6126 |    2.2366 |
+| Czech           |     120.3439 |    71.4488 |    0.6168 |
+| India           |     133.3569 |    63.7085 |    0.9132 |
+| Japan           |     107.5914 |    64.5000 |    1.7631 |
+| Norway          |     128.0908 |    63.9914 |    1.3759 |
+| United_States   |     156.0156 |    52.0869 |    2.2915 |
+
+![Image-level distributions](../results/figures/image_distributions.png){width=100%}
+
+![Red channel intensity](../results/figures/red.png){width=65%}
+
+![Green channel intensity](../results/figures/green.png){width=65%}
+
+![Blue channel intensity](../results/figures/blue.png){width=65%}
+
+![Image metadata correlation](../results/figures/correlation.png){width=75%}
+\newpage
+
+## Bounding box geometry and co-occurrence
+
+From the table below potholes(D40) occupy a median 0.59% of image area, compared with 8.73% for alligator cracks(D20). Small defects may lose detail when downsampled, motivating the resolution experiment. 
+
+| class   |      count |    25% |    50% |    75% |
+|:--------|-----------:|-------:|-------:|-------:|
+| D00     | 22046.0000 | 0.0031 | 0.0107 | 0.0298 |
+| D10     |  8438.0000 | 0.0050 | 0.0101 | 0.0219 |
+| D20     |  6936.0000 | 0.0355 | 0.0873 | 0.1825 |
+| D40     |  5241.0000 | 0.0026 | 0.0059 | 0.0153 |
+
+![Relative bounding box area by class](../results/figures/box_area.png){width=70%}
+\newpage
+
+Damage is concentrated in the lower image region, but cropping could remove valid objects. 
+
+![Spatial distribution of box centers](../results/figures/box_location.png){width=70%}
+
+Longitudinal(D00) and transverse cracks(D10) co-occur in 3,442 images, supporting object detection rather than single-label classification.
+
+
+| class   |   D00 |   D10 |   D20 |   D40 |
+|:--------|------:|------:|------:|------:|
+| D00     | 10803 |  3442 |  1635 |   705 |
+| D10     |  3442 |  5453 |  1051 |   266 |
+| D20     |  1635 |  1051 |  5589 |  1119 |
+| D40     |   705 |   266 |  1119 |  2821 |
+
+![Image-level class co-occurrence](../results/figures/cooccurrence.png){width=70%}
+
+![Sample images with original annotations](../results/figures/examples.png){width=100%}
+
+
+
+# Preprocessing and model choice
+
+A reproducible sample of 1,000 images per country was selected using seed 42. Filename blocks of 50 approximate related frames and are assigned together to reduce leakage. Exact hash checks passed. All countries and classes occur in each partition. The resulting 3,509 training, 1,285 validation and 1,206 test images are shared across architectures. VOC boxes are converted to normalized YOLO coordinates; Faster R-CNN uses pixel coordinates. Equal country sampling changes the original geographic distribution.
+
+| country         |   test |   train |   val |
+|:----------------|-------:|--------:|------:|
+| China_MotorBike |    201 |     599 |   200 |
+| Czech           |    211 |     558 |   231 |
+| India           |    207 |     597 |   196 |
+| Japan           |    198 |     573 |   229 |
+| Norway          |    186 |     606 |   208 |
+| United_States   |    203 |     576 |   221 |
+
+| split   |   D00 |   D10 |   D20 |   D40 |
+|:--------|------:|------:|------:|------:|
+| test    |   904 |   406 |   316 |   170 |
+| train   |  2897 |  1130 |   867 |   498 |
+| val     |   985 |   443 |   364 |   227 |
+
+YOLOv8n predicts classes and boxes directly from multiscale features, offering a compact detector. Faster R-CNN uses a MobileNetV3-Large 320 FPN backbone, region proposals and region-level classification and refinement. Transfer learning reduces computational cost; the Faster R-CNN prediction head is adapted to four damage classes plus background. Both models learn visual features rather than using manually selected image-summary predictors.
+
+# Model training and hyperparameter tuning
+
+The YOLO trials vary resolution and learning rate separately relative to the baseline. Validation mAP is used to select the configuration; the test set is reserved for final comparison. Faster R-CNN uses a separate training loop with validation checkpoint selection. The saved learning curves document the optimization process.
+
+| model           |   size |     lr |   val_map |   seconds |
+|:----------------|-------:|-------:|----------:|----------:|
+| yolo_base       |    416 | 0.0010 |    0.1139 | 1492.4857 |
+| yolo_resolution |    640 | 0.0010 |    0.1268 | 2290.3007 |
+| yolo_lr         |    416 | 0.0003 |    0.1334 | 1414.7463 |
+
+Increasing resolution from 416 to 640 improved validation mAP from 0.1139 to 0.1268, but increased training time from 1,492 to 2,290 seconds. Reducing learning rate to 0.0003 at 416 pixels produced the best validation mAP (0.1334), an improvement of 0.0195 over baseline. This configuration was selected for holdout evaluation.
+
+![YOLO validation comparison](../results/figures/tuning.png){width=85%}
+
+Learning curves illustrate how model performance evolves across training epochs. The learning rate controls the magnitude of parameter updates during optimization, influencing both the speed and stability of convergence. Training loss measures how effectively the model minimizes its learning objective, while validation mAP measures its ability to detect and localize road damage on unseen images. Examining these metrics together helps assess learning effectiveness, convergence and potential overfitting.
+
+
+![YOLO baseline learning curves](../results/figures/yolo_base_learning.png){width=85%}
+
+
+![YOLO resolution trial learning curves](../results/figures/yolo_resolution_learning.png){width=85%}
+
+
+![YOLO learning rate trial learning curves](../results/figures/yolo_lr_learning.png){width=85%}
+
+The YOLO learning curves demonstrate consistent reductions in classification and bounding box localization losses, accompanied by improving validation mAP. The largest improvements occur during the initial epochs, followed by more gradual refinement of the pretrained features. Continued improvement through the final epoch suggests that the model has not fully converged and may benefit from additional training.
+
+![Faster R-CNN training loss and validation mAP](../results/figures/faster_learning.png){width=85%}
+
+Faster R-CNN exhibits a less consistent learning pattern, with increasing training loss and greater variability in validation mAP. Although validation performance improves overall, the fluctuations suggest less stable optimization under the selected training configuration. Factors such as batch size, learning rate and the additional region proposal stage may contribute to this behavior, although further experimentation would be required to establish their individual effects.
+
+
+## Results and analysis
+
+Average precision (AP) integrates precision and recall over confidence thresholds. mAP averages AP across classes and IoU thresholds from 0.50 to 0.95; AP50 and AP75 illustrate sensitivity to localization accuracy. mAR100 summarizes recall with up to 100 detections. Runtime is the measured prediction-loop time per image, not a standardized deployment benchmark.
+
+| model        |    map |   ap50 |   ap75 |   mar100 |   seconds_per_image |
+|:-------------|-------:|-------:|-------:|---------:|--------------------:|
+| YOLO         | 0.1344 | 0.3278 | 0.0971 |   0.3400 |              0.0292 |
+| Faster R-CNN | 0.0689 | 0.1898 | 0.0360 |   0.1462 |              0.0340 |
+
+YOLO achieved test mAP of 0.1344 versus 0.0689 for Faster R-CNN, a difference of 6.55 percentage points. YOLO also had higher AP50, AP75 and recall. Both models show a substantial decline from AP50 to AP75, indicating that precise localization remains difficult. The measured prediction-loop times were approximately 29 and 34 milliseconds per image, respectively; preprocessing differs between the two implementations, limiting direct speed comparisons.
+
+\newpage
+
+## Geographic performance
+
+| country         |   Faster R-CNN |   YOLO |
+|:----------------|---------------:|-------:|
+| All             |         0.0689 | 0.1344 |
+| China_MotorBike |         0.1806 | 0.2968 |
+| Czech           |         0.0128 | 0.0706 |
+| India           |         0.0266 | 0.0333 |
+| Japan           |         0.0412 | 0.1074 |
+| Norway          |         0.0094 | 0.0195 |
+| United_States   |         0.0473 | 0.1621 |
+
+![Holdout mAP by country and overall](../results/figures/test_country.png){width=85%}
+
+China has the highest mAP for both detectors, while Norway has the lowest. The Norwegian image resolution and downsampling may contribute to this difference, but the experiment does not isolate the cause. These are subgroup results for countries represented in training, not unseen-country generalization.
+
+## Class performance
+
+| damage   |   Faster R-CNN |   YOLO |
+|:---------|---------------:|-------:|
+| D00      |         0.0856 | 0.1428 |
+| D10      |         0.0397 | 0.1376 |
+| D20      |         0.1425 | 0.1845 |
+| D40      |         0.0078 | 0.0729 |
+
+![Holdout average precision by damage class](../results/figures/test_class.png){width=85%}
+
+Alligator cracks(D20) achieve the highest overall AP for both architectures, consistent with their larger median bounding boxes. Potholes(D40) have the lowest AP, especially for Faster R-CNN (0.0078). Class imbalance and small object size are plausible contributors, not established causal explanations.
+
+## Qualitative prediction analysis
+
+The following figure presents saved test-image examples with ground truth and predicted bounding boxes. These examples complement the aggregate metrics by illustrating localization and detection errors; they are not a representative statistical sample.
+
+![Ground truth versus predicted bounding boxes from the saved evaluation output](../results/figures/predictions.png){width=100%}
+
+# Discussion and conclusion
+
+Under the tested configurations, YOLOv8n provides the stronger detector. The validation experiments demonstrate improvement through resolution and learning rate changes, with the lower learning rate yielding the best validation score; however, the absolute test scores are very modest indicated further work should be done.
+
+The project has several limitations, which include conservative exclusion of non-target annotations, equal geographic sampling, approximate filename grouping rather than confirmed road segment independence, limited computational resources and potentially unequal optimization budgets. The evaluation does not establish performance on unseen countries or a causal relationship between road damage and accidents. A useful next experiment would compare higher-resolution or tiled inputs with the selected YOLO configuration on the same validation partition, focusing on pothole AP and computational cost. A separate geographically held-out experiment could assess transferability.
+
+
+# Reproducibility and sources
+
+Full code, preprocessing and model outputs can be found here: [GitHub repository](https://github.com/kelenosi/Deep-Learning-Automated-Road-Damage-Detection-.git).
+
+Data source: [RDD2022 repository](https://github.com/sekilab/RoadDamageDetector). Tables and figures in this report are taken from the saved outputs of notebooks 02, 03 and 05 and the cleaning CSV files.

@@ -1,0 +1,32 @@
+# Project 3 — RDD2022 Automated Road Damage Detection
+# Recommended Python: 3.11
+# For NVIDIA CUDA 12.6, install the matching PyTorch wheels first:
+# python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu126
+
+# Data preparation and visualization
+numpy
+pandas
+Pillow
+matplotlib
+scikit-learn
+PyYAML
+
+# Deep learning and object detection
+torch==2.7.1
+torchvision==0.22.1
+ultralytics>=8.3,<9
+
+# Detection evaluation (COCO mAP backend)
+torchmetrics>=1.6,<2
+pycocotools>=2.0.8,<3
+
+# Notebook execution and reporting
+jupyter
+ipykernel
+ipython
+nbformat
+nbclient
+tqdm
+tabulate
+
+# Quarto and LaTeX/TinyTeX are installed separately.
